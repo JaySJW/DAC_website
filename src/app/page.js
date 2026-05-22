@@ -15,7 +15,7 @@ const slides = [
     title: 'HiddenVeins',
     secondaryTitle: '2026 Degree Show',
     buttons: [
-      // { text: 'Degree Show', link: '/2026_Final_HiddenVein' },
+      { text: 'Degree Show', link: '/dac.html' },
       { text: 'WIP Show', link: '/2026_WIP_uncertain' },
     ]
   },

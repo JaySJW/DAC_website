@@ -1,0 +1,969 @@
+cat > /mnt/user-data/outputs/index.html << 'HTMLEOF'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hidden Veins — Goldsmiths DAC 2026</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+
+<!-- Papa Parse: robust CSV parsing -->
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+<style>
+  /* ============================================================
+     HIDDEN VEINS 2026 — Goldsmiths DAC
+     Dark, organic, vein-like palette. Colour comes from artwork.
+     ============================================================ */
+
+  :root {
+    --bg:       #0d0c0b;
+    --surface:  #141310;
+    --border:   rgba(255,255,255,0.07);
+    --ink:      #f0ece4;
+    --muted:    rgba(240,236,228,0.45);
+    --accent:   #c8b89a;
+    --gap:      14px;
+    --header-h: 56px;
+    --serif:    "EB Garamond", Georgia, serif;
+    --mono:     "DM Mono", "Courier New", monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--serif);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    min-height: 100vh;
+  }
+
+  /* Subtle vein texture overlay */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 20% 30%, rgba(180,140,90,0.04) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 80% at 80% 70%, rgba(100,80,60,0.05) 0%, transparent 60%);
+  }
+
+  ::selection { background: var(--accent); color: var(--bg); }
+
+  /* ---------- Sticky header ---------- */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    height: var(--header-h);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    background: rgba(13,12,11,0.88);
+    backdrop-filter: blur(16px) saturate(120%);
+    -webkit-backdrop-filter: blur(16px) saturate(120%);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand {
+    font-family: var(--serif);
+    font-size: 18px;
+    font-weight: 500;
+    font-style: italic;
+    letter-spacing: 0.01em;
+    color: var(--ink);
+  }
+  .brand small {
+    display: block;
+    font-style: normal;
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 300;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* ---------- Filter nav (medium/keyword) ---------- */
+  nav { display: flex; gap: 6px; }
+  nav button {
+    background: none;
+    border: 1px solid transparent;
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 300;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 5px 11px;
+    border-radius: 2px;
+    transition: color 0.2s ease, border-color 0.2s ease;
+  }
+  nav button:hover { color: var(--ink); border-color: var(--border); }
+  nav button.active {
+    color: var(--accent);
+    border-color: rgba(200,184,154,0.3);
+  }
+
+  /* ---------- Masonry grid ---------- */
+  main { padding: var(--gap); position: relative; z-index: 1; }
+
+  #grid {
+    position: relative;
+    width: 100%;
+    min-height: 60vh;
+  }
+
+  .card {
+    position: absolute;
+    top: 0; left: 0;
+    cursor: pointer;
+    overflow: hidden;
+    background: var(--surface);
+    opacity: 0;
+    transform: translate(0, 12px);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+    will-change: transform, opacity;
+  }
+  .card.in { opacity: 1; transform: translate(var(--card-x, 0px), var(--card-y, 0px)); }
+
+  .card img {
+    display: block;
+    width: 100%;
+    height: auto;
+    transition: filter 0.4s ease, transform 0.7s ease;
+    filter: brightness(0.9) saturate(0.85);
+  }
+
+  .card .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 16px;
+    background: linear-gradient(to top, rgba(13,12,11,0.82) 0%, rgba(13,12,11,0) 55%);
+    color: var(--ink);
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .card:hover img { filter: brightness(0.75) saturate(1.1); transform: scale(1.03); }
+  .card:hover .overlay { opacity: 1; }
+
+  .card .overlay .c-name {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 300;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    line-height: 1.2;
+  }
+  .card .overlay .c-title {
+    font-family: var(--serif);
+    font-size: 14px;
+    font-style: italic;
+    font-weight: 400;
+    color: var(--ink);
+    margin-top: 3px;
+    line-height: 1.3;
+  }
+
+  /* ---------- Medium badge on card ---------- */
+  .card .c-medium {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    background: rgba(13,12,11,0.7);
+    padding: 3px 7px;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .card:hover .c-medium { opacity: 1; }
+
+  /* ---------- States ---------- */
+  #status {
+    padding: 80px 24px;
+    text-align: center;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+  }
+
+  /* ---------- Modal ---------- */
+  #modal {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: var(--bg);
+    color: var(--ink);
+    display: none;
+    overflow-y: auto;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  #modal.open { display: block; opacity: 1; }
+
+  .modal-close {
+    position: fixed;
+    top: 20px; right: 26px;
+    z-index: 110;
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 0.2s ease, color 0.2s ease;
+  }
+  .modal-close:hover { opacity: 1; color: var(--ink); }
+
+  .modal-inner {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 68px 28px 100px;
+  }
+
+  .media-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #0a0908;
+    margin-bottom: 40px;
+    overflow: hidden;
+  }
+  .media-frame iframe,
+  .media-frame img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    object-fit: contain;
+  }
+
+  /* Hairline frame on modal media */
+  .media-frame::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--border);
+    pointer-events: none;
+  }
+
+  .m-title {
+    font-family: var(--serif);
+    font-size: 32px;
+    font-weight: 400;
+    font-style: italic;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    color: var(--ink);
+  }
+  .m-name {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 300;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-top: 10px;
+  }
+  .m-medium {
+    display: inline-block;
+    margin-top: 16px;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+  }
+  .m-desc {
+    margin-top: 28px;
+    max-width: 60ch;
+    font-family: var(--serif);
+    font-size: 16px;
+    line-height: 1.72;
+    color: rgba(240,236,228,0.8);
+    font-weight: 400;
+  }
+  .m-link {
+    display: inline-block;
+    margin-top: 32px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(200,184,154,0.35);
+    padding-bottom: 2px;
+    transition: opacity 0.2s ease;
+  }
+  .m-link:hover { opacity: 0.6; }
+
+  /* ---------- About page ---------- */
+  #about-page {
+    display: none;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 72px 28px 100px;
+    position: relative;
+    z-index: 1;
+  }
+  #about-page.visible { display: block; }
+
+  .about-title {
+    font-family: var(--serif);
+    font-size: 36px;
+    font-style: italic;
+    font-weight: 400;
+    line-height: 1.15;
+    margin-bottom: 32px;
+  }
+
+  .about-section { margin-bottom: 40px; }
+  .about-section h3 {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+  .about-section p,
+  .about-section li {
+    font-family: var(--serif);
+    font-size: 16px;
+    line-height: 1.72;
+    color: rgba(240,236,228,0.78);
+  }
+  .about-section ul {
+    list-style: none;
+    padding: 0;
+  }
+  .about-section ul li {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 16px;
+  }
+  .about-section ul li .step-n {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent);
+    opacity: 0.7;
+    min-width: 18px;
+    padding-top: 3px;
+  }
+  .about-section p + p { margin-top: 14px; }
+
+  /* Schema table */
+  .schema-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+  }
+  .schema-table th,
+  .schema-table td {
+    text-align: left;
+    padding: 10px 12px;
+    font-family: var(--serif);
+    font-size: 14px;
+    line-height: 1.5;
+    color: rgba(240,236,228,0.75);
+    border-bottom: 1px solid var(--border);
+  }
+  .schema-table th {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 300;
+  }
+  .schema-table code {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    background: rgba(200,184,154,0.08);
+    padding: 1px 5px;
+    border-radius: 2px;
+  }
+
+  .callout {
+    border-left: 2px solid rgba(200,184,154,0.4);
+    padding: 14px 18px;
+    margin-top: 20px;
+    background: rgba(200,184,154,0.04);
+  }
+  .callout p {
+    font-size: 14px !important;
+    color: rgba(240,236,228,0.65) !important;
+  }
+
+  @media (max-width: 600px) {
+    nav { gap: 4px; }
+    nav button { font-size: 10px; padding: 5px 8px; }
+    .modal-inner { padding-top: 60px; }
+    .m-title { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      Hidden Veins
+      <small>Goldsmiths DAC &middot; 2026</small>
+    </div>
+    <nav id="filters">
+      <button data-filter="all" class="active">All</button>
+      <button data-filter="installation">Installation</button>
+      <button data-filter="sound">Sound</button>
+      <button data-filter="vr">VR</button>
+      <button data-filter="generative">Generative</button>
+      <button data-filter="physical">Physical</button>
+      <button data-filter="about-btn" id="aboutBtn">About</button>
+    </nav>
+  </header>
+
+  <main id="mainGrid">
+    <div id="status">Loading the exhibition…</div>
+    <div id="grid"></div>
+  </main>
+
+  <!-- About page -->
+  <section id="about-page">
+    <h1 class="about-title">Hidden Veins<br>2026</h1>
+
+    <div class="about-section">
+      <h3>The Show</h3>
+      <p>
+        <em>Hidden Veins</em> is the 2026 degree show for BSc Digital Arts Computing at Goldsmiths,
+        University of London. The work gathered here maps the unseen — infrastructures,
+        signals, bodies, and systems — through code, installation, sound, and physical making.
+      </p>
+    </div>
+
+    <div class="about-section">
+      <h3>Submit Your Work</h3>
+      <p>Students: fill in the form linked by your course coordinator. No technical knowledge needed.</p>
+      <ul>
+        <li><span class="step-n">01</span><span>Open the form and type your name and project title.</span></li>
+        <li><span class="step-n">02</span><span>Write ~150 words about your work.</span></li>
+        <li><span class="step-n">03</span><span>Upload your photograph(s). The first image becomes your gallery thumbnail.</span></li>
+        <li><span class="step-n">04</span><span>Paste a YouTube, Vimeo, or Sketchfab link if you have video or 3D work.</span></li>
+        <li><span class="step-n">05</span><span>Add your portfolio or social link (optional).</span></li>
+        <li><span class="step-n">06</span><span>Submit — you appear on the site automatically.</span></li>
+      </ul>
+      <div class="callout">
+        <p><strong>Photos are uploaded. Videos are linked. Video files are never uploaded.</strong>
+        A 30-second clip is tens of megabytes; a YouTube or Vimeo link is a few characters and embeds perfectly.</p>
+      </div>
+    </div>
+
+    <div class="about-section">
+      <h3>Data Schema</h3>
+      <p>Each form question maps to one column in the Google Sheet, which the site reads live.</p>
+      <table class="schema-table">
+        <thead>
+          <tr><th>Field</th><th>Form question</th><th>Example</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>name</code></td><td>Your name</td><td>Yiying Jade Lin</td><td>Required</td></tr>
+          <tr><td><code>title</code></td><td>Project title</td><td>in this world nothing is coming back</td><td>Required</td></tr>
+          <tr><td><code>description</code></td><td>About your work (~150 words)</td><td>free text</td><td>Plain text; line breaks preserved</td></tr>
+          <tr><td><code>thumbnail link</code></td><td>Upload image(s)</td><td>file upload</td><td>First is the gallery thumbnail</td></tr>
+          <tr><td><code>media url</code></td><td>Video / 3D link (optional)</td><td>youtube.com/watch?v=…</td><td>YouTube, Vimeo or Sketchfab</td></tr>
+          <tr><td><code>medium</code></td><td>Medium / keyword</td><td>Installation, Sound, VR…</td><td>Used for filtering</td></tr>
+          <tr><td><code>portfolio website</code></td><td>Portfolio or social link (optional)</td><td>strawberrycongee.itch.io/…</td><td>Falls back to a social handle</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="about-section">
+      <h3>Maintainer Notes</h3>
+      <p>
+        One-time setup: create a Google Form with the questions above, link it to a Google Sheet,
+        set the Drive photo folder to "Anyone with the link → Viewer", then publish the Sheet as CSV
+        (<em>File → Share → Publish to web → Comma-separated values</em>) and paste that URL into
+        the <code>CSV_URL</code> constant at the top of the site's script.
+      </p>
+      <p>
+        From then on every new submission appears automatically — no rebuild, no git, no JavaScript editing.
+      </p>
+    </div>
+  </section>
+
+  <!-- Modal -->
+  <div id="modal" role="dialog" aria-modal="true">
+    <button class="modal-close" id="modalClose" aria-label="Close">&times;</button>
+    <div class="modal-inner" id="modalInner"></div>
+  </div>
+
+<script>
+/* ============================================================
+   1. CONFIG  — paste your published Google Sheet CSV URL here
+   ------------------------------------------------------------
+   In Google Sheets: File → Share → Publish to web → choose the
+   responses sheet → "Comma-separated values (.csv)" → copy the link.
+
+   Expected headers (case-insensitive, whitespace-tolerant):
+     Name, Project Title, Description,
+     Thumbnail Link, Media URL, Medium, Portfolio Website
+   ============================================================ */
+const CSV_URL = "PASTE_YOUR_GOOGLE_SHEET_CSV_URL_HERE";
+
+/* ============================================================
+   2. STATE
+   ============================================================ */
+let STUDENTS = [];
+let CURRENT  = [];
+let activeFilter = "all";
+const grid     = document.getElementById("grid");
+const statusEl = document.getElementById("status");
+const mainGrid = document.getElementById("mainGrid");
+const aboutPage = document.getElementById("about-page");
+
+/* ============================================================
+   3. HELPERS
+   ============================================================ */
+function clean(v) { return (v == null ? "" : String(v)).trim(); }
+
+function normaliseImage(url) {
+  url = clean(url);
+  const m = url.match(/drive\.google\.com\/file\/d\/([^/]+)/) ||
+            url.match(/[?&]id=([^&]+)/);
+  if (m) return "https://drive.google.com/thumbnail?id=" + m[1] + "&sz=w1000";
+  return url;
+}
+
+function placeholder(w, h, label) {
+  const hue = Math.abs(hashCode(label || "x")) % 360;
+  // Very dark, desaturated — lets artwork provide the colour
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'>
+       <rect width='100%' height='100%' fill='hsl(${hue} 8% 10%)'/>
+       <rect width='100%' height='100%' fill='hsl(${hue} 25% 40% / .12)'/>
+     </svg>`;
+  return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+}
+function hashCode(s){let h=0;for(let i=0;i<s.length;i++){h=(h<<5)-h+s.charCodeAt(i);h|=0;}return h;}
+
+// Normalise medium string to one of the known filter keys (or return original lowercased)
+function normaliseMedium(m) {
+  m = clean(m).toLowerCase();
+  if (!m) return "";
+  if (/instal/.test(m))       return "installation";
+  if (/sound|audio|music/.test(m)) return "sound";
+  if (/vr|xr|immersive|virtual/.test(m)) return "vr";
+  if (/generative|code|software|algorithm/.test(m)) return "generative";
+  if (/physical|fabric|textile|hardware|print/.test(m)) return "physical";
+  return m;
+}
+
+function matchesFilter(student, filter) {
+  if (filter === "all") return true;
+  return normaliseMedium(student.medium) === filter;
+}
+
+function buildMedia(url, fallbackImg) {
+  url = clean(url);
+  if (!url) return `<img src="${fallbackImg}" alt="" />`;
+
+  let m = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/);
+  if (m) return iframe(`https://www.youtube.com/embed/${m[1]}`);
+
+  m = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  if (m) return iframe(`https://player.vimeo.com/video/${m[1]}`);
+
+  m = url.match(/sketchfab\.com\/(?:3d-models|models)\/(?:[\w-]*-)?([0-9a-f]{32})/i);
+  if (m) return iframe(`https://sketchfab.com/models/${m[1]}/embed`);
+
+  if (/\/embed\/|player\.|\/embed$/.test(url)) return iframe(url);
+
+  if (/\.(jpg|jpeg|png|gif|webp|avif)(\?|$)/i.test(url)) {
+    return `<img src="${normaliseImage(url)}" alt="" />`;
+  }
+
+  return `<img src="${fallbackImg}" alt="" />`;
+}
+function iframe(src) {
+  return `<iframe src="${src}" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen></iframe>`;
+}
+
+function escapeHtml(s) {
+  return clean(s).replace(/[&<>"']/g, c =>
+    ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
+}
+
+/* ============================================================
+   4. DATA LOADING
+   ============================================================ */
+function mapRow(row) {
+  const get = (key) => {
+    const k = Object.keys(row).find(h => h.toLowerCase().trim() === key);
+    return k ? clean(row[k]) : "";
+  };
+  return {
+    name:      get("name"),
+    title:     get("project title"),
+    desc:      get("description"),
+    thumb:     normaliseImage(get("thumbnail link")),
+    media:     get("media url"),
+    medium:    get("medium"),
+    portfolio: get("portfolio website"),
+  };
+}
+
+function loadData() {
+  if (!CSV_URL || CSV_URL.startsWith("PASTE_")) {
+    STUDENTS = DEMO.map(mapRow);
+    statusEl.textContent = "Preview mode — paste your CSV_URL to load real data.";
+    statusEl.style.display = "block";
+    applyFilter("all");
+    return;
+  }
+  Papa.parse(CSV_URL, {
+    download: true,
+    header: true,
+    skipEmptyLines: true,
+    complete: (res) => {
+      STUDENTS = res.data.map(mapRow).filter(s => s.name || s.title);
+      if (!STUDENTS.length) {
+        statusEl.textContent = "No rows found. Check the sheet is published and has the expected headers.";
+        return;
+      }
+      statusEl.style.display = "none";
+      applyFilter("all");
+    },
+    error: (err) => {
+      console.error(err);
+      statusEl.textContent = "Could not load the CSV. Check the published URL and sharing settings.";
+    }
+  });
+}
+
+/* ============================================================
+   5. RENDER + MASONRY
+   ============================================================ */
+function applyFilter(filter) {
+  // About page toggle
+  if (filter === "about-btn") {
+    const showing = aboutPage.classList.contains("visible");
+    if (showing) {
+      aboutPage.classList.remove("visible");
+      mainGrid.style.display = "";
+      document.querySelector('[data-filter="about-btn"]').classList.remove("active");
+      document.querySelector('[data-filter="all"]').classList.add("active");
+      activeFilter = "all";
+    } else {
+      aboutPage.classList.add("visible");
+      mainGrid.style.display = "none";
+      document.querySelectorAll("#filters button").forEach(b => b.classList.remove("active"));
+      document.querySelector('[data-filter="about-btn"]').classList.add("active");
+      activeFilter = "about-btn";
+    }
+    return;
+  }
+
+  // Hide about page if visible
+  aboutPage.classList.remove("visible");
+  mainGrid.style.display = "";
+
+  activeFilter = filter;
+  document.querySelectorAll("#filters button").forEach(b =>
+    b.classList.toggle("active", b.dataset.filter === filter));
+  CURRENT = STUDENTS.filter(s => matchesFilter(s, filter));
+  render();
+}
+
+function render() {
+  grid.innerHTML = "";
+  if (!CURRENT.length) {
+    statusEl.style.display = "block";
+    statusEl.textContent = "No projects in this category.";
+    return;
+  }
+  statusEl.style.display = CSV_URL.startsWith("PASTE_") ? "block" : "none";
+
+  CURRENT.forEach((s, i) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    const src = s.thumb || placeholder(800, 600, s.name);
+
+    const medLabel = s.medium ? `<div class="c-medium">${escapeHtml(s.medium)}</div>` : "";
+
+    card.innerHTML = `
+      <img src="${escapeHtml(src)}" alt="${escapeHtml(s.title)}" loading="lazy">
+      ${medLabel}
+      <div class="overlay">
+        <div class="c-name">${escapeHtml(s.name)}</div>
+        <div class="c-title">${escapeHtml(s.title)}</div>
+      </div>`;
+    const img = card.querySelector("img");
+    img.addEventListener("load", scheduleLayout);
+    img.addEventListener("error", () => { img.src = placeholder(800, 600, s.name); });
+    card.addEventListener("click", () => openModal(s));
+    grid.appendChild(card);
+  });
+
+  scheduleLayout();
+}
+
+function columnCount() {
+  const w = window.innerWidth;
+  if (w < 540)  return 2;
+  if (w < 900)  return 3;
+  if (w < 1300) return 4;
+  if (w < 1700) return 5;
+  return 6;
+}
+
+let layoutQueued = false;
+function scheduleLayout() {
+  if (layoutQueued) return;
+  layoutQueued = true;
+  requestAnimationFrame(() => { layoutQueued = false; layout(); });
+}
+
+function layout() {
+  const cards = [...grid.children];
+  if (!cards.length) return;
+
+  const gap    = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--gap")) || 14;
+  const cols   = columnCount();
+  const totalW = grid.clientWidth;
+  const colW   = (totalW - gap * (cols - 1)) / cols;
+  const colH   = new Array(cols).fill(0);
+
+  cards.forEach((card, idx) => {
+    card.style.width = colW + "px";
+    const h = card.offsetHeight || colW;
+    let min = 0;
+    for (let c = 1; c < cols; c++) if (colH[c] < colH[min]) min = c;
+    const x = min * (colW + gap);
+    const y = colH[min];
+    card.style.transform = `translate(${x}px, ${y}px)`;
+    colH[min] += h + gap;
+    if (!card.classList.contains("in")) {
+      setTimeout(() => card.classList.add("in"), Math.min(idx * 30, 700));
+    }
+  });
+
+  grid.style.height = Math.max(...colH) + "px";
+}
+
+let resizeT;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(layout, 120);
+});
+
+/* ============================================================
+   6. MODAL
+   ============================================================ */
+const modal      = document.getElementById("modal");
+const modalInner = document.getElementById("modalInner");
+
+function openModal(s) {
+  const fallback = s.thumb || placeholder(1280, 720, s.name);
+  let linkHtml = "";
+  if (s.portfolio) {
+    let href = s.portfolio;
+    if (!/^https?:\/\//i.test(href)) href = "https://" + href;
+    linkHtml = `<a class="m-link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Visit portfolio ↗</a>`;
+  }
+  const medHtml = s.medium ? `<span class="m-medium">${escapeHtml(s.medium)}</span>` : "";
+
+  modalInner.innerHTML = `
+    <div class="media-frame">${buildMedia(s.media, fallback)}</div>
+    <h2 class="m-title">${escapeHtml(s.title)}</h2>
+    <div class="m-name">${escapeHtml(s.name)}</div>
+    ${medHtml}
+    <p class="m-desc">${escapeHtml(s.desc)}</p>
+    ${linkHtml}
+  `;
+  modal.classList.add("open");
+  modal.scrollTop = 0;
+  document.body.style.overflow = "hidden";
+}
+
+function closeModal() {
+  modal.classList.remove("open");
+  modalInner.innerHTML = "";
+  document.body.style.overflow = "";
+}
+
+document.getElementById("modalClose").addEventListener("click", closeModal);
+modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+
+/* ============================================================
+   7. FILTER WIRING + ABOUT TOGGLE
+   ============================================================ */
+document.querySelectorAll("#filters button").forEach(btn =>
+  btn.addEventListener("click", () => applyFilter(btn.dataset.filter)));
+
+/* ============================================================
+   8. DEMO DATA
+   Schema: Name, Project Title, Description, Thumbnail Link,
+           Media URL, Medium, Portfolio Website
+   (No Year Group — this is a single cohort show.)
+   ============================================================ */
+const DEMO = [
+  {
+    "Name": "Yiying Jade Lin",
+    "Project Title": "in this world nothing is coming back",
+    "Description": "A generative landscape that grows from grief data — text messages never sent, photographs taken after the fact. The system learns the rhythm of absence and renders it as slow-moving terrain.",
+    "Thumbnail Link": "",
+    "Media URL": "https://vimeo.com/76979871",
+    "Medium": "Generative",
+    "Portfolio Website": "strawberrycongee.itch.io"
+  },
+  {
+    "Name": "Nadeesh Jeyashankar",
+    "Project Title": "Hidden Veins",
+    "Description": "A real-time generative system that maps the unseen circulatory patterns of the city's water infrastructure, translating live flow data into a slowly breathing field of light. Visitors move through the projection and disturb the currents.",
+    "Thumbnail Link": "",
+    "Media URL": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "Medium": "Installation",
+    "Portfolio Website": "nadeeshjeyashankar.co.uk"
+  },
+  {
+    "Name": "Mara Velasquez",
+    "Project Title": "Soft Machines",
+    "Description": "An exploration of tactile computing through hand-stitched conductive textiles. Each panel is an instrument; touch becomes sound and warmth becomes data.",
+    "Thumbnail Link": "",
+    "Media URL": "https://vimeo.com/76979871",
+    "Medium": "Physical",
+    "Portfolio Website": ""
+  },
+  {
+    "Name": "Theo Okonkwo",
+    "Project Title": "Concrete Dreams",
+    "Description": "A speculative 3D environment where brutalist architecture decays and regrows according to viewer attention, modelled in real time using eye-tracking and WebGL.",
+    "Thumbnail Link": "",
+    "Media URL": "",
+    "Medium": "VR",
+    "Portfolio Website": "example.com"
+  },
+  {
+    "Name": "Aoife Brennan",
+    "Project Title": "Static Bloom",
+    "Description": "Glitch botany. A series of corrupted plant studies generated by feeding herbarium scans through deliberately broken codecs — the errors become the ornament.",
+    "Thumbnail Link": "",
+    "Media URL": "",
+    "Medium": "Generative",
+    "Portfolio Website": ""
+  },
+  {
+    "Name": "Ren Takahashi",
+    "Project Title": "Quiet Protocols",
+    "Description": "An ambient network visualiser that renders the silent handshakes between devices in a room as drifting constellations. The work asks what it means to be continuously announced.",
+    "Thumbnail Link": "",
+    "Media URL": "",
+    "Medium": "Installation",
+    "Portfolio Website": ""
+  },
+  {
+    "Name": "Sofia Marchetti",
+    "Project Title": "The Long Exposure",
+    "Description": "Twelve months of a single window, composited into one continuous image where time folds onto itself. Shot on analogue film, digitised, layered by hand.",
+    "Thumbnail Link": "",
+    "Media URL": "",
+    "Medium": "Physical",
+    "Portfolio Website": ""
+  },
+  {
+    "Name": "Daniel Asante",
+    "Project Title": "Pocket Oracle",
+    "Description": "A pocket-sized device that answers any question with a question, built to interrogate our reliance on machine certainty. The enclosure is cast resin and salvaged PCB.",
+    "Thumbnail Link": "",
+    "Media URL": "",
+    "Medium": "Physical",
+    "Portfolio Website": ""
+  },
+  {
+    "Name": "Yuki Tanaka",
+    "Project Title": "Membrane",
+    "Description": "A latex-and-sensor installation that responds to breath, swelling and contracting with the collective exhalations of the gallery. The work has no 'off' state.",
+    "Thumbnail Link": "",
+    "Media URL": "",
+    "Medium": "Installation",
+    "Portfolio Website": ""
+  },
+  {
+    "Name": "Priya Nair",
+    "Project Title": "Inheritance.exe",
+    "Description": "An interactive archive reconstructing a grandmother's recipes as executable rituals, blurring code and memory. Users run the programme; the programme runs on them.",
+    "Thumbnail Link": "",
+    "Media URL": "",
+    "Medium": "Generative",
+    "Portfolio Website": ""
+  },
+  {
+    "Name": "Marcus Webb",
+    "Project Title": "Null Island",
+    "Description": "A map of everywhere that GPS errors send us — the empty coordinate at 0,0 reimagined as a real and habitable place, complete with residents and weather.",
+    "Thumbnail Link": "",
+    "Media URL": "",
+    "Medium": "Installation",
+    "Portfolio Website": ""
+  },
+  {
+    "Name": "Lena Sørensen",
+    "Project Title": "Frostpoint",
+    "Description": "Thermal portraits of strangers, captured and then dissolved, asking who owns the heat we leave behind in the spaces we pass through.",
+    "Thumbnail Link": "",
+    "Media URL": "",
+    "Medium": "Sound",
+    "Portfolio Website": ""
+  },
+  {
+    "Name": "Omar Haddad",
+    "Project Title": "Signal / Noise",
+    "Description": "A wall of repurposed radios tuned to dead frequencies, sculpting the texture of absence into sound. The piece is different every time the room warms up.",
+    "Thumbnail Link": "",
+    "Media URL": "",
+    "Medium": "Sound",
+    "Portfolio Website": ""
+  }
+];
+
+const RATIOS = [[3,4],[4,5],[1,1],[4,3],[3,4],[16,9],[2,3],[1,1],[3,4],[4,3],[5,4],[2,3],[3,4]];
+DEMO.forEach((d, i) => {
+  const [rw, rh] = RATIOS[i % RATIOS.length];
+  d["Thumbnail Link"] = placeholder(rw * 200, rh * 200, d["Name"]);
+});
+
+loadData();
+</script>
+</body>
+</html>
+HTMLEOF
+echo "Done"
+Output
+
+Done
